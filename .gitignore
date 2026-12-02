@@ -1,0 +1,8 @@
+# compiled binary
+/OCVSS
+
+# build output
+dist/
+build/
+*.test
+*.out
