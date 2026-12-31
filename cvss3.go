@@ -102,6 +102,9 @@ func parseV3(vec string) (map[string]string, error) {
 		if !ok2 {
 			return nil, fmt.Errorf("invalid value %q for %s", kv[1], kv[0])
 		}
+		if _, twice := sel[kv[0]]; twice {
+			return nil, fmt.Errorf("metric %s is given twice", kv[0])
+		}
 		sel[kv[0]] = kv[1]
 	}
 	for _, k := range []string{"AV", "AC", "PR", "UI", "S", "C", "I", "A"} {
@@ -175,7 +178,14 @@ func cvss3Compute(sel map[string]string) v3Result {
 	}
 	temporal := roundUp1(base * v3E[g("E", "X")] * v3RL[g("RL", "X")] * v3RC[g("RC", "X")])
 
-	// environmental
+	// environmental: its formula differs from the base formula, so it may only
+	// decide when at least one environmental metric is set
+	envSet := false
+	for _, k := range []string{"CR", "IR", "AR", "MAV", "MAC", "MPR", "MUI", "MS", "MC", "MI", "MA"} {
+		if g(k, "X") != "X" {
+			envSet = true
+		}
+	}
 	mscope := g("MS", scope)
 	if mscope == "X" {
 		mscope = scope
@@ -228,11 +238,13 @@ func cvss3Compute(sel map[string]string) v3Result {
 	} else {
 		env = roundUp1(roundUp1(math.Min(1.08*(modImpact+modExpl), 10)) * v3E[g("E", "X")] * v3RL[g("RL", "X")] * v3RC[g("RC", "X")])
 	}
-	overall := env
-	if overall == 0 {
-		overall = temporal
+	overall := temporal
+	if envSet {
+		overall = env
+	} else {
+		env = temporal
 	}
-	return v3Result{Base: base, Temporal: temporal, Environmental: env, Overall: overall, ImpactSub: math.Round(impact*10) / 10, ExploitSub: math.Round(expl*10) / 10, Severity: v3Severity(base)}
+	return v3Result{Base: base, Temporal: temporal, Environmental: env, Overall: overall, ImpactSub: math.Round(impact*10) / 10, ExploitSub: math.Round(expl*10) / 10, Severity: v3Severity(overall)}
 }
 
 // ============================================================================

@@ -1,6 +1,8 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+)
 
 // ============================================================================
 // SECTION: engine self-test (regression suite with published reference scores)

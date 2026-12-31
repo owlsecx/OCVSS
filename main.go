@@ -32,7 +32,7 @@ const TAGLINE = "CVSS 3.1/4.0 Calculator"
 
 const SUBLINE = "Score · Explain · Compare · Batch · Sensitivity · Normalize · Grade"
 
-const VERSION = "1.0"
+const VERSION = "2.0.0"
 
 const AUTHOR = "khaled.s.haddad"
 
@@ -111,7 +111,8 @@ FLAGS:
   --input FILE        Batch score vectors from FILE (one per line; - for stdin)
   --explain           Print a full metric breakdown for --vector
   --compare A,B       Compare two vectors (comma-separated)
-  --format FORMAT     Export format: txt|md|json|csv|sarif (default txt)
+  --format FORMAT     Export format: txt|md|json|csv|sarif|html (default: by the
+                      ending of --output, else txt)
   --output FILE       Write export to FILE (default stdout)
   --sensitivity VEC   Print per-metric sensitivity (what-if) analysis
   --normalize VEC     Print a vector in canonical metric order
@@ -140,7 +141,7 @@ func main() {
 		fInput     = flag.String("input", "", "batch input file (one vector per line)")
 		fExplain   = flag.Bool("explain", false, "explain --vector metric breakdown")
 		fCompare   = flag.String("compare", "", "compare two vectors (A,B)")
-		fFormat    = flag.String("format", "", "export format txt|md|json|csv|sarif")
+		fFormat    = flag.String("format", "", "export format txt|md|json|csv|sarif|html")
 		fOutput    = flag.String("output", "", "output file")
 		fDemo      = flag.Bool("demo", false, "run demo")
 		fNoColor   = flag.Bool("no-color", false, "disable colour")
@@ -173,6 +174,14 @@ func main() {
 		fmt.Printf("%s v%s — %s\n", APPNAME, VERSION, TAGLINE)
 		fmt.Printf("Author: %s   Web: %s\n", AUTHOR, WEBSITE)
 		return
+	}
+	if *fFormat != "" || *fOutput != "" {
+		f, err := chooseFormat(*fFormat, *fOutput)
+		if err != nil {
+			errMsg(err.Error())
+			os.Exit(2)
+		}
+		*fFormat = f
 	}
 	if *fDemo {
 		if err := runDemo(*fFormat, *fOutput); err != nil {
@@ -258,11 +267,15 @@ func main() {
 		}
 		ra := scoreVector(parts[0])
 		rb := scoreVector(parts[1])
+		for i, e := range []string{ra.Err, rb.Err} {
+			if e != "" {
+				errMsg("vector " + string(rune('A'+i)) + ": " + e)
+				os.Exit(1)
+			}
+		}
 		fmt.Printf("A: v%s %.1f (%s)\n", ra.Version, ra.Score, ra.Severity)
 		fmt.Printf("B: v%s %.1f (%s)\n", rb.Version, rb.Score, rb.Severity)
-		if ra.Err == "" && rb.Err == "" {
-			fmt.Printf("delta (B-A): %+.1f\n", rb.Score-ra.Score)
-		}
+		fmt.Printf("delta (B-A): %+.1f\n", rb.Score-ra.Score)
 		return
 	}
 	var results []scoreResult
@@ -305,12 +318,24 @@ func main() {
 			batchStats(br)
 		}
 	}
+	good, bad := 0, 0
 	for i, r := range results {
 		if r.Err == "" {
+			good++
 			rep.add(scoreToFinding(i+1, r))
+			continue
 		}
+		bad++
+		fmt.Fprintf(os.Stderr, "not scored: %s (%s)\n", r.Vector, r.Err)
+	}
+	if good == 0 {
+		errMsg("no valid vector, nothing scored")
+		os.Exit(1)
 	}
 	rep.finalize()
+	if bad > 0 {
+		defer os.Exit(1)
+	}
 	if *fFormat != "" || *fOutput != "" {
 		if *fFormat == "" {
 			*fFormat = "txt"

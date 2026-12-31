@@ -256,8 +256,10 @@ func exportReport(r *Report, format string) (string, error) {
 		return exportCSV(r)
 	case "sarif":
 		return exportSARIF(r)
+	case "html":
+		return exportHTML(r), nil
 	default:
-		return "", fmt.Errorf("unknown format %q (want txt|md|json|csv|sarif)", format)
+		return "", fmt.Errorf("unknown format %q (want txt|md|json|csv|sarif|html)", format)
 	}
 }
 

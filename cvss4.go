@@ -440,6 +440,9 @@ func parseV4(vec string) (map[string]string, error) {
 		if !valid {
 			return nil, fmt.Errorf("invalid value %q for metric %s", kv[1], kv[0])
 		}
+		if _, twice := sel[kv[0]]; twice {
+			return nil, fmt.Errorf("metric %s is given twice", kv[0])
+		}
 		sel[kv[0]] = kv[1]
 	}
 	// mandatory base metrics
